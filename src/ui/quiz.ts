@@ -20,7 +20,7 @@ function progress(questions: Question[], answers: number[], now: number): HTMLEl
 }
 
 /**
- * 今日の 10 問をとく画面。もどり値は、画面をはなれるときのあとしまつ。
+ * 今日のチャレンジをとく画面。もどり値は、画面をはなれるときのあとしまつ。
  * とき終えている日は、結果の画面を出す。
  */
 export function renderQuiz(root: HTMLElement, level: Level, today: string): () => void {
@@ -98,7 +98,7 @@ export function renderQuiz(root: HTMLElement, level: Level, today: string): () =
       h(
         'main',
         { class: 'quiz' },
-        h('div', { class: 'bar' }, homeButton(), h('h1', {}, '今日の10問'), h('span', { class: 'bar-meta' }, LEVEL_LABEL[level])),
+        h('div', { class: 'bar' }, homeButton(), h('h1', {}, '今日のチャレンジ'), h('span', { class: 'bar-meta' }, LEVEL_LABEL[level])),
         steps,
         h(
           'article',

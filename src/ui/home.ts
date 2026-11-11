@@ -75,7 +75,7 @@ export function renderHome(root: HTMLElement): void {
         h(
           'section',
           { class: 'today', 'aria-labelledby': 'today-title' },
-          h('h2', { id: 'today-title' }, '今日の10問'),
+          h('h2', { id: 'today-title' }, '今日のチャレンジ'),
           h('p', { class: 'daily-date' }, dateLabel(today)),
           h('p', { class: 'section-note' }, streak > 1 ? `${streak}日つづけて、とき終えています。その調子！` : '自分の学年をえらぼう。ほかの学年にちょうせんしてもOK。'),
         ),
@@ -116,7 +116,7 @@ export function renderHome(root: HTMLElement): void {
           'section',
           { class: 'fields', 'aria-labelledby': 'fields-title' },
           h('h2', { id: 'fields-title' }, '出題される分野'),
-          h('p', { class: 'fields-note' }, h('span', { class: 'chip chip-today' }, '色つき'), ' が、今日の10問に出る分野です。'),
+          h('p', { class: 'fields-note' }, h('span', { class: 'chip chip-today' }, '色つき'), ' が、今日のチャレンジに出る分野です。'),
           ...FIELDS.map((f) =>
             h(
               'div',

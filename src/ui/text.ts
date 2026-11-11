@@ -32,7 +32,7 @@ export function resultTitle(correct: number, total: number): string {
 }
 
 export function resultNote(correct: number, total: number): string {
-  if (correct === total) return 'すばらしい！ 明日の10問も楽しみにしていてね。';
+  if (correct === total) return 'すばらしい！ 明日のチャレンジも楽しみにしていてね。';
   if (correct >= total * 0.8) return 'あと少しで全問正解。まちがえた問題の解説を読んでおこう。';
   if (correct >= total * 0.5) return 'まちがえた問題は、解説を読んで、もう一度考えてみよう。';
   return 'はじめはだれでもまちがえます。解説を読んで、少しずつおぼえていこう。';
@@ -56,7 +56,7 @@ export const REWARD = {
   stampMonth: (month: number) => `${month}月`,
   stampDayLabel: (day: number, stamped: boolean) => `${day}日${stamped ? ' スタンプあり' : ''}`,
   stampRun: (run: number, left: number) =>
-    run === 0 ? `今日の10問をとき終えると、スタンプがもらえます。${WEEK_LENGTH}日つづけると${num(WEEK_POINTS)}pt！` : `${run}日つづいています。あと${left}日で${num(WEEK_POINTS)}pt！`,
+    run === 0 ? `今日のチャレンジをとき終えると、スタンプがもらえます。${WEEK_LENGTH}日つづけると${num(WEEK_POINTS)}pt！` : `${run}日つづいています。あと${left}日で${num(WEEK_POINTS)}pt！`,
   stampRule: `10問をとき終えると${QUIZ_POINTS}pt（全問正解なら、さらに${PERFECT_BONUS}pt）。学年ごとにもらえます。スタンプは1日1個で、${WEEK_LENGTH}日つづけるたびに${num(WEEK_POINTS)}pt、1日から月のさいごの日まで全部そろうと、さらに${num(MONTH_POINTS)}pt。`,
   stampDone: 'スタンプをおしたよ',
   rewardQuiz: (points: number, perfect: boolean) => (perfect ? `全問正解！ +${points}pt` : `とき終えた！ +${points}pt`),

@@ -265,7 +265,7 @@ describe('植物の解説の検算', () => {
   });
 });
 
-describe('今日の10問から解説へ', () => {
+describe('今日のチャレンジから解説へ', () => {
   it('対応表のジェネレーターと解説は、どれも本当にある', () => {
     const gens = new Set(LEVELS.flatMap((l) => CATEGORIES.flatMap((c) => GENERATORS[l][c].map((g) => g.id))));
     for (const [gen, guideId] of Object.entries(LEARN_FOR)) {

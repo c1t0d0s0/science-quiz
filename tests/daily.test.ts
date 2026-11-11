@@ -9,7 +9,7 @@ const DAYS = 400;
 /** 30 日以内に同じ問題が出る割合の上限 */
 const MAX_REPEAT: Record<Level, number> = { g3: 0.12, g4: 0.11, g5: 0.1, g6: 0.08 };
 
-describe('今日の 10 問', () => {
+describe('今日のチャレンジ', () => {
   // 全部のジェネレーターを何百回も動かすので、時間がかかる
   it('どの日も 10 問で、分野が重ならない', () => {
     for (const level of LEVELS) {
