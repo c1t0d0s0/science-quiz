@@ -49,8 +49,9 @@ export interface BattleNet {
   uid: string;
   serverNow(): number;
   seatIn(code: string): string | null;
-  create(grade: number, count: number, cats: number, name: string): Promise<string>;
-  join(code: string, name: string): Promise<JoinResult>;
+  create(grade: number, count: number, cats: number, name: string, avatar: string): Promise<string>;
+  join(code: string, name: string, avatar: string): Promise<JoinResult>;
+  setAvatar(code: string, avatar: string): Promise<void>;
   watch(code: string, cb: (room: Room | null) => void): () => void;
   answer(code: string, round: number, q: number, choice: number): Promise<void>;
   start(code: string): Promise<void>;
@@ -107,7 +108,7 @@ async function open(): Promise<BattleNet> {
     await set(r, true).catch(() => {});
   }
 
-  const freshPlayer = (name: string) => ({ uid, name, joinedAt: serverNow(), online: true });
+  const freshPlayer = (name: string, avatar: string) => ({ uid, name, avatar, joinedAt: serverNow(), online: true });
 
   return {
     uid,
@@ -115,7 +116,7 @@ async function open(): Promise<BattleNet> {
     seatIn: (code) => mySeat.get(code) ?? null,
 
     // 部屋を作って、自分がすわる。もどり値は たいせんコード
-    async create(grade, count, cats, name) {
+    async create(grade, count, cats, name, avatar) {
       for (let tries = 0; tries < 20; tries++) {
         const code = Battle.makeCode();
         const room = {
@@ -129,7 +130,7 @@ async function open(): Promise<BattleNet> {
           round: 1,
           seed: '',
           status: 'waiting',
-          players: { 0: freshPlayer(name) },
+          players: { 0: freshPlayer(name, avatar) },
         };
         // 使われていない番号 (または 1 日より前の部屋) だけ
         const now = serverNow();
@@ -147,7 +148,7 @@ async function open(): Promise<BattleNet> {
     },
 
     // 部屋に入る (もう入っている部屋なら、同じ席にもどる)
-    async join(code, name) {
+    async join(code, name, avatar) {
       for (let tries = 0; tries < 10; tries++) {
         const room = normalizeRoom((await get(roomRef(code))).val());
         if (!room) return 'missing';
@@ -155,7 +156,7 @@ async function open(): Promise<BattleNet> {
         const mine = Battle.seatOf(room, uid);
         if (mine) {
           mySeat.set(code, mine);
-          await update(seatRef(code, mine), { name });
+          await update(seatRef(code, mine), { name, avatar });
           await markOnline(code, mine);
           return 'ok';
         }
@@ -163,7 +164,7 @@ async function open(): Promise<BattleNet> {
         const seat = Battle.freeSeat(room);
         if (!seat) return 'full';
         try {
-          await set(seatRef(code, seat), freshPlayer(name));
+          await set(seatRef(code, seat), freshPlayer(name, avatar));
           mySeat.set(code, seat);
           await markOnline(code, seat);
           return 'ok';
@@ -172,6 +173,12 @@ async function open(): Promise<BattleNet> {
         }
       }
       return 'full';
+    },
+
+    // 自分のアバターを変える
+    async setAvatar(code, avatar) {
+      const seat = mySeat.get(code);
+      if (seat) await update(seatRef(code, seat), { avatar });
     },
 
     // 部屋を見つづける。部屋がなくなったら null。もどり値は、見るのをやめる関数

@@ -27,6 +27,19 @@ const questions = (answers: number[]) => answers.map((answer) => ({ answer, text
 /** 答え。at は問題を出してから何ミリ秒後か */
 const ans = (q: number, choice: number, after: number, round = 1) => ({ choice, round, at: room().starts[q] + after });
 
+describe('柴犬アバター', () => {
+  it('はじめから使える柴犬はカードにあり、持っているカードの分だけふえる', () => {
+    expect(Battle.avatarChoices([]).map((c) => c.id)).toEqual([...Battle.FREE_AVATARS]);
+    expect(Battle.avatarChoices(['s20', 's01']).map((c) => c.id)).toEqual([...Battle.FREE_AVATARS, 's20']);
+  });
+
+  it('ない・知らない id は、ふつうの柴犬', () => {
+    expect(Battle.avatarOf(undefined).id).toBe('s01');
+    expect(Battle.avatarOf('s99').id).toBe('s01');
+    expect(Battle.avatarOf('s14').id).toBe('s14');
+  });
+});
+
 describe('出す分野', () => {
   it('分野のならびと cats の値は、行き来できる', () => {
     expect(Battle.categoriesOf(Battle.ALL_CATS)).toEqual([...CATEGORIES]);

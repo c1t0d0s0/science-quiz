@@ -10,9 +10,10 @@
 //   round: 1, 2, …                       「もう一度」で 1 つふえる
 //   seed, status: 'waiting' | 'playing' | 'finished', startAt
 //   q: 出している問題 (0 から), qAt: その問題を出す時刻 (サーバーの時刻)
-//   players/{seat}: { uid, name, joinedAt, online }      seat = 0..7
+//   players/{seat}: { uid, name, avatar, joinedAt, online }   seat = 0..7 (avatar は柴犬カードの id)
 //   starts/{q}: その問題を出した時刻 (サーバーの時刻。答えるまでの時間を出すのに使う)
 //   answers/{q}/{seat}: { choice: 0..3, round, at }       その人の答え (1 回だけ。at はサーバーの時刻)
+import { CARDS, type Card } from '../data/cards';
 import { toQuestion } from './daily';
 import { CATEGORIES, CATEGORY_LABEL, GRADE, LEVELS, type Category, type Level, type Question } from './quiz';
 import { GENERATORS } from '../questions';
@@ -65,6 +66,8 @@ export function catsLabel(cats: number | undefined): string {
 export interface Player {
   uid: string;
   name: string;
+  /** 柴犬アバター (柴犬カードの id) */
+  avatar?: string;
   joinedAt?: number;
   online?: boolean;
 }
@@ -96,6 +99,16 @@ export interface Room {
   /** 問題 (0 から) → 席 → 答え */
   answers: Record<string, Record<string, Answer>>;
 }
+
+/** だれでもはじめから使える柴犬 (色ともちもので見分けやすいもの)。ほかは、柴犬カードを持っている人だけ */
+export const FREE_AVATARS = ['s01', 's05', 's06', 's08', 's09', 's10', 's12', 's14'] as const;
+
+/** アバターの柴犬カード。ない・知らない id なら、ふつうの柴犬 */
+export const avatarOf = (id: string | undefined): Card => CARDS.find((c) => c.id === id) ?? CARDS[0];
+
+/** えらべるアバター (持っている柴犬カードの id をわたす) */
+export const avatarChoices = (owned: readonly string[]): Card[] =>
+  CARDS.filter((c) => (FREE_AVATARS as readonly string[]).includes(c.id) || owned.includes(c.id));
 
 /** 部屋の学年のレベル (g3〜g6) */
 export function levelOf(room: Pick<Room, 'grade'>): Level {
@@ -257,6 +270,7 @@ export interface Standing {
   seat: string;
   uid: string;
   name: string;
+  avatar?: string;
   online: boolean;
   /** 点数の合計 */
   points: number;
@@ -284,6 +298,7 @@ export function standings(room: Room, questions: Question[]): Standing[] {
       seat: p.seat,
       uid: p.uid,
       name: p.name,
+      avatar: p.avatar,
       online: Boolean(p.online),
       points: scoresOf(room, questions, p.seat).reduce((sum, s) => sum + s.points, 0),
       correct: right.length,

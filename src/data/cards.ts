@@ -7,8 +7,8 @@ export interface Look {
   brow?: string;
   /** 目に色をつける (毛の色が暗いときなど) */
   eyeColor?: string;
-  eyes?: 'open' | 'wink' | 'sleep' | 'happy' | 'sparkle' | 'brave';
-  mouth?: 'tongue' | 'smile' | 'open';
+  eyes?: 'open' | 'wink' | 'sleep' | 'happy' | 'sparkle' | 'brave' | 'sad';
+  mouth?: 'tongue' | 'smile' | 'open' | 'sad';
   items?: Item[];
 }
 

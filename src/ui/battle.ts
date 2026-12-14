@@ -7,12 +7,15 @@ import type { BattleNet, JoinResult } from '../cloud/battle-net';
 import * as Battle from '../core/battle';
 import type { Room } from '../core/battle';
 import { CATEGORY_LABEL, FIELDS, type Question } from '../core/quiz';
+import { getCards } from '../core/storage';
 import { learnHref } from '../learn/href';
 import { figure, h, hanamaru, homeButton, mark, paragraphs, withRuby } from './dom';
+import { shibaAvatar, type Mood } from './shiba';
 import { LEVEL_LABEL } from './text';
 
 const NAME_KEY = 'science-quiz:battle-name';
 const SETTING_KEY = 'science-quiz:battle-setting';
+const AVATAR_KEY = 'science-quiz:battle-avatar';
 const TICK_MS = 100;
 
 const gradeLabel = (grade: number) => LEVEL_LABEL[Battle.levelOf({ grade })];
@@ -85,6 +88,60 @@ function saveName(name: string): void {
     /* この端末には残らない。次もなまえを聞く */
   }
 }
+
+/** えらべる柴犬 (はじめから使えるものと、持っている柴犬カード) */
+const avatarChoices = () => Battle.avatarChoices(getCards().map((c) => c.id));
+
+function readAvatar(): string {
+  let saved: string | null = null;
+  try {
+    saved = localStorage.getItem(AVATAR_KEY);
+  } catch {
+    /* 無視 */
+  }
+  const choices = avatarChoices();
+  return (choices.find((c) => c.id === saved) ?? choices[0]).id;
+}
+
+function saveAvatar(id: string): void {
+  try {
+    localStorage.setItem(AVATAR_KEY, id);
+  } catch {
+    /* この端末には残らない */
+  }
+}
+
+/** 自分の柴犬をえらぶ */
+function avatarPicker(current: string, onPick: (id: string) => void): HTMLElement {
+  const choices = avatarChoices();
+  const buttons = choices.map((c) =>
+    h(
+      'button',
+      {
+        type: 'button',
+        class: 'avatar-pick',
+        'aria-label': c.name,
+        title: c.name,
+        'aria-pressed': String(c.id === current),
+        onclick: () => {
+          buttons.forEach((b, i) => b.setAttribute('aria-pressed', String(choices[i].id === c.id)));
+          saveAvatar(c.id);
+          onPick(c.id);
+        },
+      },
+      shibaAvatar(c.look),
+    ),
+  );
+  return h(
+    'div',
+    { class: 'avatar-picker' },
+    h('p', { class: 'battle-label' }, '自分の柴犬'),
+    h('div', { class: 'avatar-picks', role: 'group', 'aria-label': '自分の柴犬' }, ...buttons),
+    h('p', { class: 'battle-hint' }, '今日の10問で 柴犬カードを あつめると、えらべる柴犬が ふえるよ'),
+  );
+}
+
+const avatar = (p: { avatar?: string }, mood?: Mood) => shibaAvatar(Battle.avatarOf(p.avatar).look, mood);
 
 function readSetting(): { grade: number; count: number; cats: number } {
   try {
@@ -276,7 +333,7 @@ function showEntry(prefill = ''): void {
     if (!name) return;
     void run(async () => {
       const n = await connect();
-      enter(await n.create(setting.grade, setting.count, setting.cats, name));
+      enter(await n.create(setting.grade, setting.count, setting.cats, name, readAvatar()));
     });
   };
 
@@ -291,7 +348,7 @@ function showEntry(prefill = ''): void {
     }
     void run(async () => {
       const n = await connect();
-      const result = await n.join(roomCode, name);
+      const result = await n.join(roomCode, name, readAvatar());
       if (result === 'ok') enter(roomCode);
       else say(JOIN_ERRORS[result]);
     });
@@ -312,6 +369,7 @@ function showEntry(prefill = ''): void {
         h('label', { class: 'battle-label', for: 'battle-name' }, 'なまえ'),
         nameInput,
         h('p', { class: 'battle-hint' }, 'みんなに 見えるので、本名で なくても いいよ'),
+        avatarPicker(readAvatar(), () => {}),
       ),
       h(
         'section',
@@ -497,6 +555,7 @@ function renderLobby(r: Room): void {
             h(
               'li',
               { class: `battle-player${p.online ? '' : ' is-away'}${p.seat === seat ? ' is-me' : ''}` },
+              avatar(p),
               h('span', { class: 'battle-player-name' }, p.name),
               p.uid === r.hostUid ? h('span', { class: 'chip chip-small' }, 'ホスト') : null,
               p.seat === seat ? h('span', { class: 'chip chip-small chip-today' }, 'あなた') : null,
@@ -504,6 +563,7 @@ function renderLobby(r: Room): void {
             ),
           ),
         ),
+        avatarPicker(r.players[seat ?? '']?.avatar ?? readAvatar(), (id) => void net?.setAvatar(roomCode, id).catch((e) => console.error(e))),
       ),
       messageBox(),
       h(
@@ -594,9 +654,12 @@ function renderScores(r: Room): void {
   g.scores.replaceChildren(
     ...Battle.standings(r, game.questions.slice(0, revealed)).map((row) => {
       const answered = settledQ !== q && Battle.answerOf(r, q, row.seat) !== null;
+      // 表情は、正解を発表してから変える
+      const mood = settledQ !== q ? undefined : row.right.includes(q) ? 'happy' : 'sad';
       return h(
         'li',
         { class: `battle-score${row.seat === seat ? ' is-me' : ''}${row.online ? '' : ' is-away'}${answered ? ' is-answered' : ''}` },
+        avatar(row, mood),
         h('span', { class: 'battle-score-name' }, row.name),
         answered ? h('span', { class: 'battle-score-done', 'aria-label': '答えた' }, '✓') : null,
         h('b', { class: 'battle-score-num' }, String(row.points)),
@@ -763,7 +826,11 @@ function reveal(r: Room, q: number): void {
   g.feedback.replaceChildren(
     h('p', { class: 'feedback-title' }, title, gained?.points ? h('span', { class: 'battle-gain' }, gainText(gained, Battle.isLast(r, q))) : null),
     h('p', { class: 'feedback-answer' }, '正解は ', withRuby('b', '', item.choices[item.answer])),
-    h('p', { class: 'battle-winners' }, winners.length ? `正解した人: ${winners.map((p) => p.name).join('・')}` : '正解した人は いなかったよ'),
+    h(
+      'p',
+      { class: 'battle-winners' },
+      ...(winners.length ? ['正解した人: ', ...winners.map((p) => h('span', { class: 'battle-winner' }, avatar(p, 'happy'), p.name))] : ['正解した人は いなかったよ']),
+    ),
     paragraphs('explain', item.explanation),
   );
   renderWaiting(r, q);
@@ -792,6 +859,7 @@ function standingsList(r: Room, questions: Question[]): HTMLElement {
         'li',
         { class: `battle-standing${row.seat === seat ? ' is-me' : ''}${row.online ? '' : ' is-away'}${row.rank === 1 ? ' is-top' : ''}` },
         h('span', { class: 'battle-rank' }, row.rank ? `${row.rank}位` : '—'),
+        avatar(row, row.rank === 1 ? 'happy' : undefined),
         h('span', { class: 'battle-standing-name' }, row.name, row.seat === seat ? h('span', { class: 'sr-only' }, '（あなた）') : null),
         h('span', { class: 'battle-standing-num' }, h('b', {}, String(row.points)), '点'),
         h('span', { class: 'battle-standing-faults' }, `${row.correct}問正解（${Battle.rateText(row.rate)}）・${Battle.timeText(row.time)}`),

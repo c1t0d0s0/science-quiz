@@ -2535,7 +2535,7 @@ rt {
   display: inline-flex;
   align-items: center;
   gap: 0.45rem;
-  padding: 0.15rem 0.35rem 0.15rem 0.75rem;
+  padding: 0.15rem 0.35rem 0.15rem 0.5rem;
   border: 1px solid var(--rule);
   border-radius: 999px;
   background: var(--paper);
@@ -2661,7 +2661,7 @@ rt {
 
 .battle-standing {
   display: grid;
-  grid-template-columns: 3rem minmax(0, 1fr) auto;
+  grid-template-columns: 2.5rem 2.75rem minmax(0, 1fr) auto;
   align-items: center;
   gap: 0.1rem 0.75rem;
   padding: 0.55rem 0.9rem;
@@ -2697,7 +2697,102 @@ rt {
 }
 
 .battle-standing-faults {
-  grid-column: 2 / -1;
+  grid-column: 3 / -1;
   color: var(--muted);
   font-size: 0.8125rem;
+}
+
+/* 柴犬アバター */
+.avatar {
+  flex: none;
+  display: inline-block;
+  width: 2rem;
+  vertical-align: middle;
+}
+
+.avatar svg {
+  display: block;
+  width: 100%;
+  overflow: visible;
+}
+
+.battle-player .avatar,
+.battle-standing .avatar {
+  width: 2.75rem;
+}
+
+.battle-standing .battle-rank,
+.battle-standing .avatar {
+  grid-row: span 2;
+}
+
+.avatar-picker {
+  display: grid;
+  gap: 0.4rem;
+  margin-top: 0.4rem;
+}
+
+.avatar-picks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.avatar-pick {
+  display: grid;
+  place-items: center;
+  width: 3.5rem;
+  height: 3.5rem;
+  border: 1px solid var(--rule-soft);
+  border-radius: 0.6rem;
+  background: var(--paper);
+  cursor: pointer;
+}
+
+.avatar-pick .avatar {
+  width: 2.6rem;
+}
+
+.avatar-pick[aria-pressed='true'] {
+  border-color: var(--ink);
+  background: var(--mark);
+}
+
+.battle-winners {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.2rem 0.6rem;
+}
+
+.battle-winner {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.battle-scores .avatar.is-happy {
+  animation: avatar-hop 0.45s ease-out 2;
+}
+
+.battle-scores .avatar.is-sad {
+  animation: avatar-droop 0.5s ease-out;
+}
+
+@keyframes avatar-hop {
+  50% {
+    transform: translateY(-0.45rem);
+  }
+}
+
+@keyframes avatar-droop {
+  from {
+    transform: translateY(-0.3rem);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .battle-scores .avatar {
+    animation: none;
+  }
 }

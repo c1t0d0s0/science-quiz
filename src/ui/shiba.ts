@@ -43,6 +43,12 @@ function eyes(look: Look): string {
         open(r) +
         `<path fill="none" stroke="${LINE}" stroke-width="3" stroke-linecap="round" d="M33 56L50 60.5M87 56L70 60.5"/>`
       );
+    case 'sad':
+      return (
+        open(l) +
+        open(r) +
+        `<path fill="none" stroke="${LINE}" stroke-width="3" stroke-linecap="round" d="M33 60.5L49 55M87 60.5L71 55"/>`
+      );
     default:
       return open(l) + open(r);
   }
@@ -55,6 +61,8 @@ function mouth(look: Look): string {
   switch (look.mouth ?? 'tongue') {
     case 'smile':
       return nose + lines;
+    case 'sad':
+      return nose + `<path fill="none" stroke="${LINE}" stroke-width="2.2" stroke-linecap="round" d="M60 85.6V89M52 94.5Q60 87.5 68 94.5"/>`;
     case 'open':
       return (
         `<path fill="#8a3b3b" stroke="${LINE}" stroke-width="2" stroke-linejoin="round" d="M51.5 89Q60 102.5 68.5 89Z"/>` +
@@ -170,6 +178,16 @@ export function shibaFace(look: Look = {}): string {
 export function shiba(): HTMLElement {
   const el = h('div', { class: 'shiba' });
   el.innerHTML = `<svg viewBox="0 -6 120 116" role="img" aria-label="しばいぬのキャラクター">${shibaFace()}</svg>`;
+  return el;
+}
+
+export type Mood = 'happy' | 'sad';
+const MOODS: Record<Mood, Look> = { happy: { eyes: 'happy', mouth: 'open' }, sad: { eyes: 'sad', mouth: 'sad' } };
+
+/** 理科たいせんの柴犬アバター。mood があれば、毛の色やもちものはそのままで表情だけを変える (名前の横に出すので、読み上げない) */
+export function shibaAvatar(look: Look, mood?: Mood): HTMLElement {
+  const el = h('span', { class: `avatar${mood ? ` is-${mood}` : ''}`, 'aria-hidden': 'true' });
+  el.innerHTML = `<svg viewBox="0 -14 120 124">${shibaFace(mood ? { ...look, ...MOODS[mood] } : look)}</svg>`;
   return el;
 }
 
