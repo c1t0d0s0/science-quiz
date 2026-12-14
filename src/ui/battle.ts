@@ -19,7 +19,8 @@ const gradeLabel = (grade: number) => LEVEL_LABEL[Battle.levelOf({ grade })];
 
 export const BATTLE_HOWTO = [
   '2〜8人で、同じ問題に同時にこたえます。答えは 1問に 1回だけ。えらんだら変えられません。',
-  'みんなが答えるか、時間切れになったら、正解が出ます。正解した数（正解率）が多い人の勝ち。同じ数なら、答えるまでにかかった時間の合計が短い人が上です。',
+  'みんなが答えるか、時間切れになったら、正解が出ます。正解すると100点。つづけて正解するとボーナスがつき、さいごの問題は点が2倍になります。',
+  '点が多い人の勝ち。同じ点なら、答えるまでにかかった時間の合計が短い人が上です。',
   '部屋を作った人（ホスト）が、学年と問題の数と分野をえらびます。3年生むけから6年生むけまで、学年のレベルに合わせた問題が出ます。',
   '部屋を作ったら、たいせんコードかQRコードを、ともだちに見せよう。',
 ];
@@ -548,7 +549,7 @@ function startGame(r: Room): void {
   locked = false;
   picks.clear();
   view = 'playing';
-  g.scores = h('ol', { class: 'battle-scores', 'aria-label': '正解した問題の数' });
+  g.scores = h('ol', { class: 'battle-scores', 'aria-label': '点数' });
   g.card = h('article', { class: 'card battle-card' });
   g.timer = h('span', { class: 'battle-timer', 'aria-label': 'のこり時間' });
   const quit = h(
@@ -598,17 +599,20 @@ function renderScores(r: Room): void {
         { class: `battle-score${row.seat === seat ? ' is-me' : ''}${row.online ? '' : ' is-away'}${answered ? ' is-answered' : ''}` },
         h('span', { class: 'battle-score-name' }, row.name),
         answered ? h('span', { class: 'battle-score-done', 'aria-label': '答えた' }, '✓') : null,
-        h('b', { class: 'battle-score-num' }, String(row.correct)),
+        h('b', { class: 'battle-score-num' }, String(row.points)),
       );
     }),
   );
 }
 
+/** ホストがいないと次の問題へ進まないので、その間は待っていることを出す */
+const hostAway = (r: Room) => !Battle.playersList(r).some((p) => p.uid === r.hostUid && p.online);
+
 /** 今の問題に答えた人の数 (「答えた人 2 / 3」) */
 function renderWaiting(r: Room, q: number): void {
   if (!g.waiting) return;
   const { done, here } = Battle.answeredCount(r, q);
-  const text = settledQ === q ? '' : `答えた人 ${done} / ${here}`;
+  const text = hostAway(r) ? 'ホストの つうしんを まっているよ' : settledQ === q ? '' : `答えた人 ${done} / ${here}`;
   if (g.waiting.textContent !== text) g.waiting.textContent = text;
 }
 
@@ -632,7 +636,10 @@ function step(): void {
   }
   const q = room.q ?? 0;
   // 前の問題の正解を見せ終わるまで、次の問題は出さない
-  if (now < (room.qAt ?? 0)) return;
+  if (now < (room.qAt ?? 0)) {
+    if (shownQ >= 0) renderWaiting(room, shownQ);
+    return;
+  }
   const item = game.questions[q];
   if (!item) return;
   if (shownQ !== q) showQuestion(room, q);
@@ -688,6 +695,7 @@ function showQuestion(r: Room, q: number): void {
       h('span', { class: 'chip' }, CATEGORY_LABEL[item.category]),
       timer,
     ),
+    ...(Battle.isLast(r, q) ? [h('p', { class: 'battle-last' }, 'さいごの問題！ 点が 2倍')] : []),
     paragraphs('q-text', item.text),
     ...(item.svg ? [figure(item.svg)] : []),
     h('div', { class: item.choices.some((c) => c.length > 14) ? 'choices choices-long' : 'choices' }, ...g.buttons),
@@ -725,6 +733,12 @@ function pick(index: number): void {
   });
 }
 
+/** 「+140点（3問れんぞく！）」 */
+function gainText({ points, streak }: { points: number; streak: number }, last: boolean): string {
+  const notes = [streak >= 2 ? `${streak}問れんぞく！` : '', last ? 'さいごは 2倍' : ''].filter(Boolean);
+  return `+${points}点${notes.length ? `（${notes.join('・')}）` : ''}`;
+}
+
 function reveal(r: Room, q: number): void {
   if (!game || !g.feedback) return;
   settledQ = q;
@@ -743,9 +757,11 @@ function reveal(r: Room, q: number): void {
   const ok = chosen === item.answer;
   const title = ok ? '正解！' : chosen === undefined ? '時間切れ…' : 'ざんねん…';
   const winners = Battle.playersList(r).filter((p) => Battle.answerOf(r, q, p.seat)?.choice === item.answer);
+  const seat = mySeat();
+  const gained = seat === null ? undefined : Battle.scoresOf(r, game.questions.slice(0, q + 1), seat)[q];
   g.feedback.className = ok ? 'feedback feedback-ok' : 'feedback feedback-ng';
   g.feedback.replaceChildren(
-    h('p', { class: 'feedback-title' }, title),
+    h('p', { class: 'feedback-title' }, title, gained?.points ? h('span', { class: 'battle-gain' }, gainText(gained, Battle.isLast(r, q))) : null),
     h('p', { class: 'feedback-answer' }, '正解は ', withRuby('b', '', item.choices[item.answer])),
     h('p', { class: 'battle-winners' }, winners.length ? `正解した人: ${winners.map((p) => p.name).join('・')}` : '正解した人は いなかったよ'),
     paragraphs('explain', item.explanation),
@@ -777,8 +793,8 @@ function standingsList(r: Room, questions: Question[]): HTMLElement {
         { class: `battle-standing${row.seat === seat ? ' is-me' : ''}${row.online ? '' : ' is-away'}${row.rank === 1 ? ' is-top' : ''}` },
         h('span', { class: 'battle-rank' }, row.rank ? `${row.rank}位` : '—'),
         h('span', { class: 'battle-standing-name' }, row.name, row.seat === seat ? h('span', { class: 'sr-only' }, '（あなた）') : null),
-        h('span', { class: 'battle-standing-num' }, h('b', {}, String(row.correct)), '問正解', h('span', { class: 'battle-rate' }, `（${Battle.rateText(row.rate)}）`)),
-        h('span', { class: 'battle-standing-faults' }, `合計 ${Battle.timeText(row.time)}`),
+        h('span', { class: 'battle-standing-num' }, h('b', {}, String(row.points)), '点'),
+        h('span', { class: 'battle-standing-faults' }, `${row.correct}問正解（${Battle.rateText(row.rate)}）・${Battle.timeText(row.time)}`),
       ),
     ),
   );
@@ -851,7 +867,7 @@ function renderResult(r: Room): void {
           {},
           h('h2', { class: 'result-title' }, title),
           me
-            ? h('p', { class: 'result-score' }, `${questions.length}問中 `, h('b', {}, String(me.correct)), `問 正解（${Battle.rateText(me.rate)}）・合計 ${Battle.timeText(me.time)}`)
+            ? h('p', { class: 'result-score' }, h('b', {}, String(me.points)), `点・${questions.length}問中 ${me.correct}問 正解（${Battle.rateText(me.rate)}）・合計 ${Battle.timeText(me.time)}`)
             : null,
         ),
       ),

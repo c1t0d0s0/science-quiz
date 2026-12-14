@@ -1,7 +1,7 @@
 // --- 理科たいせん: きまり ---
 // 2〜8 人が同じ部屋に入り、同じ問題を同時に見て、それぞれ 1 回だけ答える。答えた時点では正誤を出さず、
-// 今いる人がみんな答えるか時間切れになったら、正解を出す。最後に、正解数 (正解率) が多い順、
-// 同じなら答えるまでにかかった時間の合計が短い順に順位をつける。問題は部屋の学年 (3〜6 年生むけ) のジェネレーターから作る。
+// 今いる人がみんな答えるか時間切れになったら、正解を出す。正解すると点がもらえ (つづけて正解するとボーナス、最後の問題は 2 倍)、
+// 点数が多い順、同じなら答えるまでにかかった時間の合計が短い順に順位をつける。問題は部屋の学年 (3〜6 年生むけ) のジェネレーターから作る。
 // 通信も画面もさわらない関数だけを置く (kanji-quiz の意味かるた たいせん と同じ形)。
 //
 // scienceBattles/{code}                 code = 0 で始まらない 5 けたの数
@@ -23,7 +23,7 @@ export const NAME_MAX = 10;
 /** スタートから 1 問目まで */
 export const COUNTDOWN_MS = 3000;
 /** 正解と解説を見せてから、次の問題を出すまで */
-export const REVEAL_MS = 5000;
+export const REVEAL_MS = 7000;
 /** これより古い部屋は、だれが上書きしてもよい (database.rules.json と同じ値) */
 export const ROOM_TTL_MS = 24 * 60 * 60 * 1000;
 export const COUNTS = [5, 10, 20] as const;
@@ -34,8 +34,14 @@ export const GRADES = LEVELS.map((level) => GRADE[level]);
  * 2: 1 問の時間を 20 秒ふやした
  * 3: 出す分野をえらべるようにした
  * 4: 早おしをやめて、正解率と時間で順位をつけるようにした
+ * 5: 点数 (連続正解のボーナス・最後の問題は 2 倍) で順位をつけるようにし、協力モードとアバターを足した
  */
-export const RULES_VERSION = 4;
+export const RULES_VERSION = 5;
+
+/** 正解 1 問の点 */
+export const BASE_POINTS = 100;
+/** つづけて正解したときのボーナス (1 問目・2 問連続・3 問連続・4 問連続より上) */
+export const STREAK_BONUS = [0, 20, 40, 60] as const;
 
 /** 全部の分野 (cats の値) */
 export const ALL_CATS = (1 << CATEGORIES.length) - 1;
@@ -229,11 +235,31 @@ export function answerTime(room: Room, q: number, seat: string, limitMs: number)
   return Math.min(limitMs, Math.max(0, answer.at - start));
 }
 
+/** 正解した問題の点。streak は、その問題をふくめて何問つづけて正解したか。last なら最後の問題で 2 倍 */
+export function questionPoints(streak: number, last: boolean): number {
+  if (streak < 1) return 0;
+  return (BASE_POINTS + STREAK_BONUS[Math.min(streak, STREAK_BONUS.length) - 1]) * (last ? 2 : 1);
+}
+
+/** q 問目が、その回の最後の問題か (点が 2 倍) */
+export const isLast = (room: Pick<Room, 'count'>, q: number) => q === room.count - 1;
+
+/** その人の、問題ごとの点と、そのときの連続正解の数 (まちがい・時間切れは 0)。questions は、はじめからの何問かでもよい */
+export function scoresOf(room: Room, questions: Question[], seat: string): { points: number; streak: number }[] {
+  let streak = 0;
+  return questions.map((question, q) => {
+    streak = answerOf(room, q, seat)?.choice === question.answer ? streak + 1 : 0;
+    return { points: questionPoints(streak, isLast(room, q)), streak };
+  });
+}
+
 export interface Standing {
   seat: string;
   uid: string;
   name: string;
   online: boolean;
+  /** 点数の合計 */
+  points: number;
   /** 正解した問題の数 */
   correct: number;
   /** 正解率 (0〜1) */
@@ -246,7 +272,7 @@ export interface Standing {
 }
 
 /**
- * 順位表。正解数が多い順 (= 正解率が高い順)、同じなら時間の合計が短い順 (どちらも同じなら同じ順位)。
+ * 順位表。点数が多い順、同じなら時間の合計が短い順 (どちらも同じなら同じ順位)。
  * 部屋を出た人は、順位をつけずに最後にならべる。questions は、この回の問題 (makeGame の結果)
  */
 export function standings(room: Room, questions: Question[]): Standing[] {
@@ -259,6 +285,7 @@ export function standings(room: Room, questions: Question[]): Standing[] {
       uid: p.uid,
       name: p.name,
       online: Boolean(p.online),
+      points: scoresOf(room, questions, p.seat).reduce((sum, s) => sum + s.points, 0),
       correct: right.length,
       rate: questions.length > 0 ? right.length / questions.length : 0,
       time,
@@ -266,11 +293,11 @@ export function standings(room: Room, questions: Question[]): Standing[] {
       rank: null,
     };
   });
-  rows.sort((a, b) => Number(b.online) - Number(a.online) || b.correct - a.correct || a.time - b.time);
+  rows.sort((a, b) => Number(b.online) - Number(a.online) || b.points - a.points || a.time - b.time);
   let prev: Standing | null = null;
   rows.forEach((row, i) => {
     if (!row.online) return;
-    row.rank = prev && prev.correct === row.correct && prev.time === row.time ? prev.rank : i + 1;
+    row.rank = prev && prev.points === row.points && prev.time === row.time ? prev.rank : i + 1;
     prev = row;
   });
   return rows;

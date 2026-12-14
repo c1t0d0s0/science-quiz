@@ -145,7 +145,33 @@ describe('部屋のきまり', () => {
     expect(Battle.answerTime(room({ answers: { 0: { 0: ans(0, 1, 5000, 0) } } }), 0, '0', 40_000)).toBe(40_000);
   });
 
-  it('順位: 正解数が多い順、同じなら時間の合計が短い順。出た人は順位なしで最後', () => {
+  it('点: 正解は 100 点、連続正解でボーナス、最後の問題は 2 倍', () => {
+    expect([0, 1, 2, 3, 4, 5, 20].map((n) => Battle.questionPoints(n, false))).toEqual([0, 100, 120, 140, 160, 160, 160]);
+    expect(Battle.questionPoints(1, true)).toBe(200);
+    expect(Battle.questionPoints(3, true)).toBe(280);
+    expect(Battle.questionPoints(0, true)).toBe(0);
+  });
+
+  it('点: まちがいと時間切れで連続が切れる。前の回の答えは数えない', () => {
+    const right = { choice: 1, round: 1 };
+    const r = room({ count: 7, answers: { 0: { 0: right }, 1: { 0: right }, 2: { 0: { choice: 2, round: 1 } }, 3: { 0: right }, 5: { 0: { choice: 1, round: 0 } }, 6: { 0: right } } });
+    const scores = Battle.scoresOf(r, questions([1, 1, 1, 1, 1, 1, 1]), '0');
+    expect(scores.map((s) => s.streak)).toEqual([1, 2, 0, 1, 0, 0, 1]);
+    expect(scores.map((s) => s.points)).toEqual([100, 120, 0, 100, 0, 0, 200]);
+  });
+
+  it('順位: 正解数が少なくても、点が多い人が上', () => {
+    const right = { choice: 1, round: 1 };
+    // あおい: 1・3・5 問目はとびとびで 3 問 (100 × 3)、けんた: 最後の 2 問をつづけて正解 (100 + 120 × 2)
+    const r = room({ count: 6, answers: { 0: { 0: right }, 2: { 0: right }, 4: { 0: right, 1: right }, 5: { 1: right } } });
+    const rows = Battle.standings(r, questions([1, 1, 1, 1, 1, 1]));
+    expect(rows.slice(0, 2).map((x) => [x.name, x.points, x.correct])).toEqual([
+      ['けんた', 340, 2],
+      ['あおい', 300, 3],
+    ]);
+  });
+
+  it('順位: 点が多い順、同じなら時間の合計が短い順。出た人は順位なしで最後', () => {
     const qs = questions([1, 2, 3]);
     const rows = Battle.standings(
       room({
@@ -158,16 +184,16 @@ describe('部屋のきまり', () => {
       }),
       qs,
     );
-    expect(rows.map((r) => [r.name, r.correct, r.time, r.rank])).toEqual([
-      ['けんた', 2, 50_000, 1],
-      ['あおい', 2, 70_000, 2],
-      ['みさき', 3, 3000, null],
+    expect(rows.map((r) => [r.name, r.points, r.correct, r.time, r.rank])).toEqual([
+      ['けんた', 220, 2, 50_000, 1],
+      ['あおい', 220, 2, 70_000, 2],
+      ['みさき', 360, 3, 3000, null],
     ]);
     expect(rows[0].rate).toBeCloseTo(2 / 3);
     expect(rows[0].right).toEqual([0, 1]);
   });
 
-  it('正解数も時間も同じなら同じ順位', () => {
+  it('点も時間も同じなら同じ順位', () => {
     const rows = Battle.standings(room({ answers: { 0: { 0: ans(0, 1, 3000), 1: ans(0, 1, 3000) } } }), questions([1]));
     expect(rows.filter((r) => r.online).map((r) => r.rank)).toEqual([1, 1]);
   });
