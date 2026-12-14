@@ -9,6 +9,7 @@ import type { Room } from '../core/battle';
 import { CATEGORY_LABEL, FIELDS, type Question } from '../core/quiz';
 import { getCards } from '../core/storage';
 import { learnHref } from '../learn/href';
+import { bossFigure, bossName } from './battle-boss';
 import { figure, h, hanamaru, homeButton, mark, paragraphs, withRuby } from './dom';
 import { shibaAvatar, type Mood } from './shiba';
 import { LEVEL_LABEL } from './text';
@@ -24,7 +25,8 @@ export const BATTLE_HOWTO = [
   '2〜8人で、同じ問題に同時にこたえます。答えは 1問に 1回だけ。えらんだら変えられません。',
   'みんなが答えるか、時間切れになったら、正解が出ます。正解すると100点。つづけて正解するとボーナスがつき、さいごの問題は点が2倍になります。',
   '点が多い人の勝ち。同じ点なら、答えるまでにかかった時間の合計が短い人が上です。',
-  '部屋を作った人（ホスト）が、学年と問題の数と分野をえらびます。3年生むけから6年生むけまで、学年のレベルに合わせた問題が出ます。',
+  '「きょうりょく」をえらぶと、みんなの点を合わせてボスをたおします。順位はつきません。',
+  '部屋を作った人（ホスト）が、遊び方と学年と問題の数と分野をえらびます。3年生むけから6年生むけまで、学年のレベルに合わせた問題が出ます。',
   '部屋を作ったら、たいせんコードかQRコードを、ともだちに見せよう。',
 ];
 
@@ -60,6 +62,7 @@ const picks = new Map<number, number>(); // この回で自分がえらんだ答
 let tick: ReturnType<typeof setInterval> | undefined;
 const g = {
   scores: null as HTMLElement | null,
+  boss: null as HTMLElement | null,
   card: null as HTMLElement | null,
   timer: null as HTMLElement | null,
   buttons: [] as HTMLButtonElement[],
@@ -68,6 +71,8 @@ const g = {
   waiting: null as HTMLElement | null,
 };
 let resultKey = '';
+let scoresKey = ''; // 点数のならびの、今出している中身
+let bossDamage = 0; // ボスの、画面に出しているダメージ
 let standingsEl: HTMLElement | null = null;
 
 const isHost = () => Boolean(room && net && room.hostUid === net.uid);
@@ -143,15 +148,15 @@ function avatarPicker(current: string, onPick: (id: string) => void): HTMLElemen
 
 const avatar = (p: { avatar?: string }, mood?: Mood) => shibaAvatar(Battle.avatarOf(p.avatar).look, mood);
 
-function readSetting(): { grade: number; count: number; cats: number } {
+function readSetting(): Battle.Settings {
   try {
-    const s = JSON.parse(localStorage.getItem(SETTING_KEY) || 'null') as { grade?: number; count?: number; cats?: number } | null;
+    const s = JSON.parse(localStorage.getItem(SETTING_KEY) || 'null') as Partial<Battle.Settings> | null;
     const grade = Battle.GRADES.includes(Number(s?.grade)) ? Number(s?.grade) : 3;
     const count = (Battle.COUNTS as readonly number[]).includes(Number(s?.count)) ? Number(s?.count) : 10;
     const cats = Battle.catsOf(Battle.categoriesOf(Number(s?.cats)));
-    return { grade, count, cats };
+    return { grade, count, cats, mode: s?.mode === 'coop' ? 'coop' : 'score' };
   } catch {
-    return { grade: 3, count: 10, cats: Battle.ALL_CATS };
+    return { grade: 3, count: 10, cats: Battle.ALL_CATS, mode: 'score' };
   }
 }
 
@@ -183,7 +188,7 @@ function inviteUrl(roomCode: string): string {
 }
 
 /** えらんでいるものに aria-pressed をつける、ボタンのならび */
-function segmented(label: string, options: { value: number; text: string }[], current: number, onPick: (v: number) => void): HTMLElement {
+function segmented<T extends string | number>(label: string, options: { value: T; text: string }[], current: T, onPick: (v: T) => void): HTMLElement {
   const buttons = options.map((o) =>
     h(
       'button',
@@ -249,6 +254,33 @@ function catsPicker(current: number, onPick: (cats: number) => void): HTMLElemen
   );
   refresh();
   return h('div', { class: 'battle-cats', role: 'group', 'aria-label': '出す分野' }, h('div', { class: 'battle-segs' }, all), ...groups);
+}
+
+const MODE_NAME: Record<Battle.Mode, string> = { score: 'きょうそう', coop: 'きょうりょく' };
+const MODE_NOTE: Record<Battle.Mode, string> = { score: '点をきそって、順位を決めるよ', coop: 'みんなの点を 合わせて、ボスを たおそう！' };
+const modeOptions = () => (['score', 'coop'] as const).map((mode) => ({ value: mode, text: MODE_NAME[mode] }));
+const roomLabel = (r: Room) => `${MODE_NAME[r.mode ?? 'score']}・${gradeLabel(r.grade)}・${r.count}問`;
+
+/** ホストがえらぶ設定 (入口と待合室で同じ)。変えたら、この端末にもおぼえておく */
+function settingFields(current: Battle.Settings, onChange: (next: Battle.Settings) => void): HTMLElement {
+  let now = { ...current };
+  const note = h('p', { class: 'battle-hint' }, MODE_NOTE[now.mode]);
+  const change = (part: Partial<Battle.Settings>) => {
+    now = { ...now, ...part };
+    note.textContent = MODE_NOTE[now.mode];
+    setting = now;
+    saveSetting();
+    onChange(now);
+  };
+  const field = (label: string, ...inputs: HTMLElement[]) => [h('p', { class: 'battle-label' }, label), ...inputs];
+  return h(
+    'div',
+    { class: 'battle-setting' },
+    ...field('遊び方', segmented('遊び方', modeOptions(), now.mode, (mode) => change({ mode })), note),
+    ...field('学年のレベル', segmented('学年のレベル', gradeOptions(), now.grade, (grade) => change({ grade }))),
+    ...field('問題の数', segmented('問題の数', countOptions(), now.count, (count) => change({ count }))),
+    ...field('出す分野', catsPicker(now.cats, (cats) => change({ cats }))),
+  );
 }
 
 const gradeOptions = () => Battle.GRADES.map((grade) => ({ value: grade, text: gradeLabel(grade) }));
@@ -333,7 +365,7 @@ function showEntry(prefill = ''): void {
     if (!name) return;
     void run(async () => {
       const n = await connect();
-      enter(await n.create(setting.grade, setting.count, setting.cats, name, readAvatar()));
+      enter(await n.create(setting, name, readAvatar()));
     });
   };
 
@@ -375,21 +407,7 @@ function showEntry(prefill = ''): void {
         'section',
         { class: 'battle-box', 'aria-labelledby': 'battle-create' },
         h('h2', { id: 'battle-create' }, '部屋を作る'),
-        h('p', { class: 'battle-label' }, '学年のレベル'),
-        segmented('学年のレベル', gradeOptions(), setting.grade, (v) => {
-          setting.grade = v;
-          saveSetting();
-        }),
-        h('p', { class: 'battle-label' }, '問題の数'),
-        segmented('問題の数', countOptions(), setting.count, (v) => {
-          setting.count = v;
-          saveSetting();
-        }),
-        h('p', { class: 'battle-label' }, '出す分野'),
-        catsPicker(setting.cats, (v) => {
-          setting.cats = v;
-          saveSetting();
-        }),
+        settingFields(setting, () => {}),
         h('div', { class: 'battle-actions' }, h('button', { type: 'button', class: 'btn btn-primary', onclick: create }, '部屋を作る')),
       ),
       h(
@@ -485,29 +503,15 @@ function renderLobby(r: Room): void {
   };
 
   const settingBox = host
-    ? h(
+    ? settingFields({ grade: r.grade, count: r.count, cats: r.cats ?? Battle.ALL_CATS, mode: r.mode ?? 'score' }, (next) => {
+        void net?.configure(roomCode, next).catch((e) => console.error(e));
+      })
+    : h(
         'div',
-        { class: 'battle-setting' },
-        h('p', { class: 'battle-label' }, '学年のレベル'),
-        segmented('学年のレベル', gradeOptions(), r.grade, (v) => {
-          setting.grade = v;
-          saveSetting();
-          void net?.configure(roomCode, v, r.count, r.cats ?? Battle.ALL_CATS).catch((e) => console.error(e));
-        }),
-        h('p', { class: 'battle-label' }, '問題の数'),
-        segmented('問題の数', countOptions(), r.count, (v) => {
-          setting.count = v;
-          saveSetting();
-          void net?.configure(roomCode, r.grade, v, r.cats ?? Battle.ALL_CATS).catch((e) => console.error(e));
-        }),
-        h('p', { class: 'battle-label' }, '出す分野'),
-        catsPicker(r.cats ?? Battle.ALL_CATS, (v) => {
-          setting.cats = v;
-          saveSetting();
-          void net?.configure(roomCode, r.grade, r.count, v).catch((e) => console.error(e));
-        }),
-      )
-    : h('p', { class: 'battle-setting-text' }, `${gradeLabel(r.grade)}・${r.count}問・${Battle.catsLabel(r.cats)}`);
+        {},
+        h('p', { class: 'battle-setting-text' }, `${roomLabel(r)}・${Battle.catsLabel(r.cats)}`),
+        h('p', { class: 'battle-hint' }, MODE_NOTE[r.mode ?? 'score']),
+      );
 
   const startButton = h(
     'button',
@@ -518,7 +522,7 @@ function renderLobby(r: Room): void {
       onclick: () => {
         if (!net || !code) return;
         startButton.disabled = true;
-        net.start(code).catch((e) => {
+        net.start(code, hpFor(room ?? r)).catch((e) => {
           console.error(e);
           startButton.disabled = false;
         });
@@ -534,7 +538,7 @@ function renderLobby(r: Room): void {
     h(
       'main',
       { class: 'result-page battle' },
-      bar(`${gradeLabel(r.grade)}・${r.count}問`),
+      bar(roomLabel(r)),
       h(
         'section',
         { class: 'battle-box battle-invite' },
@@ -576,6 +580,9 @@ function renderLobby(r: Room): void {
   );
 }
 
+/** 部屋に書くボスの体力 (協力モードでなければ null) */
+const hpFor = (r: Room): number | null => (Battle.isCoop(r) ? Battle.nextHp(r) : null);
+
 // ---- 部屋を見る ----
 function onRoom(next: Room | null): void {
   if (!code || !root) return;
@@ -610,7 +617,10 @@ function startGame(r: Room): void {
   picks.clear();
   view = 'playing';
   g.scores = h('ol', { class: 'battle-scores', 'aria-label': '点数' });
+  g.boss = Battle.isCoop(r) ? h('section', { class: 'boss', 'aria-label': 'ボス' }) : null;
   g.card = h('article', { class: 'card battle-card' });
+  scoresKey = '';
+  bossDamage = 0;
   g.timer = h('span', { class: 'battle-timer', 'aria-label': 'のこり時間' });
   const quit = h(
     'button',
@@ -628,8 +638,9 @@ function startGame(r: Room): void {
     h(
       'main',
       { class: 'quiz battle' },
-      h('div', { class: 'bar' }, quit, h('h1', {}, '理科たいせん'), h('span', { class: 'bar-meta' }, `${gradeLabel(r.grade)}・${game.questions.length}問`)),
+      h('div', { class: 'bar' }, quit, h('h1', {}, '理科たいせん'), h('span', { class: 'bar-meta' }, roomLabel(r))),
       g.scores,
+      g.boss,
       g.card,
     ),
   );
@@ -650,21 +661,55 @@ function renderScores(r: Room): void {
   if (!g.scores || !game) return;
   const seat = mySeat();
   const q = r.q ?? 0;
-  const revealed = settledQ === q ? q + 1 : q;
-  g.scores.replaceChildren(
-    ...Battle.standings(r, game.questions.slice(0, revealed)).map((row) => {
-      const answered = settledQ !== q && Battle.answerOf(r, q, row.seat) !== null;
-      // 表情は、正解を発表してから変える
-      const mood = settledQ !== q ? undefined : row.right.includes(q) ? 'happy' : 'sad';
-      return h(
-        'li',
-        { class: `battle-score${row.seat === seat ? ' is-me' : ''}${row.online ? '' : ' is-away'}${answered ? ' is-answered' : ''}` },
-        avatar(row, mood),
-        h('span', { class: 'battle-score-name' }, row.name),
-        answered ? h('span', { class: 'battle-score-done', 'aria-label': '答えた' }, '✓') : null,
-        h('b', { class: 'battle-score-num' }, String(row.points)),
-      );
-    }),
+  const revealed = game.questions.slice(0, settledQ === q ? q + 1 : q);
+  // 表情は正解を発表してから変え、次の問題を出すまでそのまま (ホストは、発表してすぐ次の問題の番号を書く)
+  const moodQ = settledQ === shownQ ? shownQ : -1;
+  const rows = Battle.standings(r, revealed).map((row) => ({
+    ...row,
+    answered: settledQ !== q && Battle.answerOf(r, q, row.seat) !== null,
+    mood: (moodQ < 0 ? undefined : row.right.includes(moodQ) ? 'happy' : 'sad') as Mood | undefined,
+  }));
+  // 同じ中身ならかき直さない (アバターの動きがくり返されないように)
+  const key = JSON.stringify(rows.map((row) => [row.seat, row.name, row.avatar, row.online, row.points, row.answered, row.mood]));
+  if (key !== scoresKey) {
+    scoresKey = key;
+    g.scores.replaceChildren(
+      ...rows.map((row) =>
+        h(
+          'li',
+          { class: `battle-score${row.seat === seat ? ' is-me' : ''}${row.online ? '' : ' is-away'}${row.answered ? ' is-answered' : ''}` },
+          avatar(row, row.mood),
+          h('span', { class: 'battle-score-name' }, row.name),
+          row.answered ? h('span', { class: 'battle-score-done', role: 'img', 'aria-label': '答えた' }, '✓') : null,
+          h('b', { class: 'battle-score-num' }, String(row.points)),
+        ),
+      ),
+    );
+  }
+  renderBoss(r, revealed);
+}
+
+const starText = (stars: number) => '★'.repeat(stars) + '☆'.repeat(3 - stars);
+
+/** 協力モードのボス。正解を発表した問題の分だけ、体力をへらす */
+function renderBoss(r: Room, revealed: Question[]): void {
+  if (!g.boss) return;
+  const s = Battle.bossState(r, revealed);
+  const gained = s.damage - bossDamage;
+  const key = `${s.hp}:${s.damage}`;
+  if (g.boss.dataset.key === key) return;
+  g.boss.dataset.key = key;
+  bossDamage = s.damage;
+  const name = bossName(r.seed);
+  g.boss.replaceChildren(
+    bossFigure(r.seed, s.left, gained > 0),
+    h(
+      'div',
+      { class: 'boss-info' },
+      h('p', { class: 'boss-name' }, name, gained > 0 ? h('b', { class: 'boss-damage' }, `${gained}ダメージ！`) : null),
+      h('span', { class: 'boss-track', 'aria-hidden': 'true' }, h('span', { class: 'boss-hp', style: `width:${Math.ceil(s.left * 100)}%` })),
+      h('p', { class: 'boss-note', 'aria-live': 'polite' }, s.stars ? `たおした！ ${starText(s.stars)}　のこりは とどめの ボーナス` : `体力 ${s.hp - s.damage} / ${s.hp}`),
+    ),
   );
 }
 
@@ -690,7 +735,7 @@ function step(): void {
       counting = true;
       g.card.replaceChildren(
         h('p', { class: 'battle-count', 'aria-live': 'polite' }, left),
-        h('p', { class: 'battle-count-note' }, 'まもなく スタート！ みんなが 答えたら、正解が 出るよ'),
+        h('p', { class: 'battle-count-note' }, Battle.isCoop(room) ? `${bossName(room.seed)}が あらわれた！ みんなの 正解で たおそう` : 'まもなく スタート！ みんなが 答えたら、正解が 出るよ'),
       );
     }
     const el = g.card.querySelector('.battle-count');
@@ -705,7 +750,10 @@ function step(): void {
   }
   const item = game.questions[q];
   if (!item) return;
-  if (shownQ !== q) showQuestion(room, q);
+  if (shownQ !== q) {
+    showQuestion(room, q);
+    renderScores(room);
+  }
   renderWaiting(room, q);
 
   const level = Battle.levelOf(room);
@@ -723,7 +771,7 @@ function step(): void {
   if (isHost() && settledQ === q && advancedQ !== q) {
     advancedQ = q;
     const roomCode = code;
-    if (q + 1 < game.questions.length) net.advance(roomCode, q + 1).catch((e) => console.error(e));
+    if (q + 1 < game.questions.length) net.advance(roomCode, q + 1, hpFor(room)).catch((e) => console.error(e));
     else
       setTimeout(() => {
         if (code === roomCode && net) net.end(roomCode).catch((e) => console.error(e));
@@ -851,17 +899,22 @@ function onKey(e: KeyboardEvent): void {
 // ---- 結果 ----
 function standingsList(r: Room, questions: Question[]): HTMLElement {
   const seat = mySeat();
+  const coop = Battle.isCoop(r);
+  // 協力モードは順位をつけず、席の順にならべる
+  const rows = Battle.standings(r, questions);
+  const won = coop && Battle.bossState(r, questions).stars > 0;
+  if (coop) rows.sort((a, b) => Number(a.seat) - Number(b.seat));
   return h(
-    'ol',
-    { class: 'battle-standings' },
-    ...Battle.standings(r, questions).map((row) =>
+    coop ? 'ul' : 'ol',
+    { class: `battle-standings${coop ? ' is-coop' : ''}` },
+    ...rows.map((row) =>
       h(
         'li',
-        { class: `battle-standing${row.seat === seat ? ' is-me' : ''}${row.online ? '' : ' is-away'}${row.rank === 1 ? ' is-top' : ''}` },
-        h('span', { class: 'battle-rank' }, row.rank ? `${row.rank}位` : '—'),
-        avatar(row, row.rank === 1 ? 'happy' : undefined),
+        { class: `battle-standing${row.seat === seat ? ' is-me' : ''}${row.online ? '' : ' is-away'}${!coop && row.rank === 1 ? ' is-top' : ''}` },
+        coop ? null : h('span', { class: 'battle-rank' }, row.rank ? `${row.rank}位` : '—'),
+        avatar(row, coop ? (won ? 'happy' : undefined) : row.rank === 1 ? 'happy' : undefined),
         h('span', { class: 'battle-standing-name' }, row.name, row.seat === seat ? h('span', { class: 'sr-only' }, '（あなた）') : null),
-        h('span', { class: 'battle-standing-num' }, h('b', {}, String(row.points)), '点'),
+        h('span', { class: 'battle-standing-num' }, h('b', {}, String(row.points)), coop ? 'ダメージ' : '点'),
         h('span', { class: 'battle-standing-faults' }, `${row.correct}問正解（${Battle.rateText(row.rate)}）・${Battle.timeText(row.time)}`),
       ),
     ),
@@ -917,7 +970,12 @@ function renderResult(r: Room): void {
   resultKey = key;
   const rows = Battle.standings(r, questions);
   const me = rows.find((row) => row.seat === mySeat());
-  const title = !me ? 'たいせん おわり！' : me.rank === 1 ? 'ゆうしょう！ おめでとう！' : me.correct > 0 ? `${me.rank}位！ よく がんばったね` : 'おつかれさま！ 次は 正解できるかな';
+  const boss = Battle.isCoop(r) ? Battle.bossState(r, questions) : null;
+  const title = boss
+    ? boss.stars
+      ? `${bossName(r.seed)}を たおした！`
+      : 'あと すこし！ もう一度 ちょうせんしよう'
+    : !me ? 'たいせん おわり！' : me.rank === 1 ? 'ゆうしょう！ おめでとう！' : me.correct > 0 ? `${me.rank}位！ よく がんばったね` : 'おつかれさま！ 次は 正解できるかな';
   standingsEl = standingsList(r, questions);
   const host = isHost();
   say(host ? '' : 'ホストが「もう一度」を おすと、待合室に もどるよ');
@@ -925,21 +983,28 @@ function renderResult(r: Room): void {
     h(
       'main',
       { class: 'result-page result-fresh battle' },
-      bar(`${gradeLabel(r.grade)}・${questions.length}問`),
+      bar(roomLabel(r)),
       h(
         'section',
         { class: 'result-head' },
-        me?.rank === 1 ? hanamaru() : null,
+        boss ? bossFigure(r.seed, boss.left, false) : me?.rank === 1 ? hanamaru() : null,
         h(
           'div',
           {},
           h('h2', { class: 'result-title' }, title),
-          me
+          boss
+            ? h(
+                'p',
+                { class: 'result-score' },
+                boss.stars ? h('b', { role: 'img', 'aria-label': `星 ${boss.stars}こ` }, starText(boss.stars)) : null,
+                ` みんなで ${boss.damage}ダメージ（ボスの体力 ${boss.hp}）`,
+              )
+            : me
             ? h('p', { class: 'result-score' }, h('b', {}, String(me.points)), `点・${questions.length}問中 ${me.correct}問 正解（${Battle.rateText(me.rate)}）・合計 ${Battle.timeText(me.time)}`)
             : null,
         ),
       ),
-      h('section', { 'aria-labelledby': 'battle-rank-title' }, h('h2', { id: 'battle-rank-title' }, '順位'), standingsEl),
+      h('section', { 'aria-labelledby': 'battle-rank-title' }, h('h2', { id: 'battle-rank-title' }, boss ? 'みんなの かつやく' : '順位'), standingsEl),
       messageBox(),
       h(
         'div',

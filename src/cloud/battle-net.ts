@@ -49,16 +49,16 @@ export interface BattleNet {
   uid: string;
   serverNow(): number;
   seatIn(code: string): string | null;
-  create(grade: number, count: number, cats: number, name: string, avatar: string): Promise<string>;
+  create(settings: Battle.Settings, name: string, avatar: string): Promise<string>;
   join(code: string, name: string, avatar: string): Promise<JoinResult>;
   setAvatar(code: string, avatar: string): Promise<void>;
   watch(code: string, cb: (room: Room | null) => void): () => void;
   answer(code: string, round: number, q: number, choice: number): Promise<void>;
-  start(code: string): Promise<void>;
-  advance(code: string, q: number): Promise<void>;
+  start(code: string, hp: number | null): Promise<void>;
+  advance(code: string, q: number, hp: number | null): Promise<void>;
   end(code: string): Promise<void>;
   rematch(code: string, round: number): Promise<void>;
-  configure(code: string, grade: number, count: number, cats: number): Promise<void>;
+  configure(code: string, settings: Battle.Settings): Promise<void>;
   leave(code: string): Promise<void>;
 }
 
@@ -116,16 +116,14 @@ async function open(): Promise<BattleNet> {
     seatIn: (code) => mySeat.get(code) ?? null,
 
     // 部屋を作って、自分がすわる。もどり値は たいせんコード
-    async create(grade, count, cats, name, avatar) {
+    async create(settings, name, avatar) {
       for (let tries = 0; tries < 20; tries++) {
         const code = Battle.makeCode();
         const room = {
           app: 'science-quiz',
           hostUid: uid,
           createdAt: serverTimestamp(),
-          grade,
-          count,
-          cats,
+          ...settings,
           version: Battle.dataVersion(),
           round: 1,
           seed: '',
@@ -193,16 +191,16 @@ async function open(): Promise<BattleNet> {
       await set(ref(d, `${ROOT}/${code}/answers/${q}/${seat}`), { choice, round, at: serverTimestamp() });
     },
 
-    // ホストだけ: 新しい問題で、カウントダウンから始める
-    async start(code) {
+    // ホストだけ: 新しい問題で、カウントダウンから始める。hp はボスの体力 (協力モードでなければ null)
+    async start(code, hp) {
       const startAt = serverNow() + Battle.COUNTDOWN_MS;
-      await update(roomRef(code), { seed: Battle.makeSeed(), status: 'playing', startAt, q: 0, qAt: startAt, starts: { 0: startAt }, answers: null });
+      await update(roomRef(code), { seed: Battle.makeSeed(), status: 'playing', startAt, q: 0, qAt: startAt, starts: { 0: startAt }, answers: null, hp });
     },
 
     // ホストだけ: 正解を見せたあとで、次の問題へ
-    async advance(code, q) {
+    async advance(code, q, hp) {
       const qAt = serverNow() + Battle.REVEAL_MS;
-      await update(roomRef(code), { q, qAt, [`starts/${q}`]: qAt });
+      await update(roomRef(code), { q, qAt, [`starts/${q}`]: qAt, hp });
     },
 
     // ホストだけ: この回はおしまい
@@ -212,12 +210,12 @@ async function open(): Promise<BattleNet> {
 
     // ホストだけ: 同じ部屋の待合室にもどる
     async rematch(code, round) {
-      await update(roomRef(code), { round: round + 1, status: 'waiting', seed: '', starts: null, answers: null });
+      await update(roomRef(code), { round: round + 1, status: 'waiting', seed: '', starts: null, answers: null, hp: null });
     },
 
-    // ホストだけ: 待合室で、学年・問題の数・分野を変える
-    async configure(code, grade, count, cats) {
-      await update(roomRef(code), { grade, count, cats });
+    // ホストだけ: 待合室で、遊び方・学年・問題の数・分野を変える
+    async configure(code, settings) {
+      await update(roomRef(code), { ...settings });
     },
 
     // 部屋を出る。ホストが出たら部屋ごとなくなる

@@ -2,11 +2,14 @@
 // 2〜8 人が同じ部屋に入り、同じ問題を同時に見て、それぞれ 1 回だけ答える。答えた時点では正誤を出さず、
 // 今いる人がみんな答えるか時間切れになったら、正解を出す。正解すると点がもらえ (つづけて正解するとボーナス、最後の問題は 2 倍)、
 // 点数が多い順、同じなら答えるまでにかかった時間の合計が短い順に順位をつける。問題は部屋の学年 (3〜6 年生むけ) のジェネレーターから作る。
+// 協力モードでは順位をつけず、みんなの点の合計でボスをたおす。
 // 通信も画面もさわらない関数だけを置く (kanji-quiz の意味かるた たいせん と同じ形)。
 //
 // scienceBattles/{code}                 code = 0 で始まらない 5 けたの数
 //   app: 'science-quiz', hostUid, createdAt, grade: 3..6, count: 5 | 10 | 20, version
 //   cats: 出す分野 (CATEGORIES の順に 1 ビットずつ。ないときは全部)
+//   mode: 'score' (きょうそう) | 'coop' (きょうりょく)。ないときは score
+//   hp: ボスの体力 (協力モード。スタートのときに書き、人がへったら次の問題へ進むときにへらす)
 //   round: 1, 2, …                       「もう一度」で 1 つふえる
 //   seed, status: 'waiting' | 'playing' | 'finished', startAt
 //   q: 出している問題 (0 から), qAt: その問題を出す時刻 (サーバーの時刻)
@@ -72,6 +75,16 @@ export interface Player {
   online?: boolean;
 }
 
+export type Mode = 'score' | 'coop';
+
+/** ホストが部屋を作るときと待合室でえらぶもの */
+export interface Settings {
+  grade: number;
+  count: number;
+  cats: number;
+  mode: Mode;
+}
+
 export interface Answer {
   choice: number;
   round: number;
@@ -86,6 +99,9 @@ export interface Room {
   count: number;
   /** 出す分野 (ないときは全部) */
   cats?: number;
+  mode?: Mode;
+  /** ボスの体力 (協力モードだけ) */
+  hp?: number;
   version?: string;
   round: number;
   seed: string;
@@ -316,6 +332,38 @@ export function standings(room: Room, questions: Question[]): Standing[] {
     prev = row;
   });
   return rows;
+}
+
+/** 協力モードか */
+export const isCoop = (room: Pick<Room, 'mode'>) => room.mode === 'coop';
+
+/**
+ * ボスの体力。全員が全部正解したとき (ボーナスなし。最後の問題は 2 倍) の点の 6 割
+ */
+export const bossHp = (count: number, players: number) => 0.6 * BASE_POINTS * (count + 1) * Math.max(1, players);
+
+/** 今いる人数に合わせたボスの体力 (ホストが部屋に書く)。もう決まっているときは、へらすだけでふやさない */
+export function nextHp(room: Room): number {
+  const hp = bossHp(room.count, playersList(room).filter((p) => p.online).length);
+  return room.status === 'playing' && room.hp ? Math.min(room.hp, hp) : hp;
+}
+
+export interface BossState {
+  hp: number;
+  damage: number;
+  /** のこりの体力の割合 (0〜1) */
+  left: number;
+  /** 0: たおせていない、1〜3: たおした (基準の点の 6・8・10 割) */
+  stars: number;
+}
+
+/** ボスのようす。とちゅうで出た人のダメージも数える。questions は、正解を発表した問題まで */
+export function bossState(room: Room, questions: Question[]): BossState {
+  const hp = room.hp || bossHp(room.count, playersList(room).length);
+  const damage = standings(room, questions).reduce((sum, row) => sum + row.points, 0);
+  // hp が 6 割にあたる
+  const stars = [6, 8, 10].filter((tenths) => damage * 6 >= hp * tenths).length;
+  return { hp, damage, left: Math.max(0, 1 - damage / hp), stars };
 }
 
 /** 正解率の書き方 (「80%」) */

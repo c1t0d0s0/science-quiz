@@ -20,6 +20,14 @@
           ".write": "auth != null && data.parent().child('hostUid').val() === auth.uid && data.parent().child('status').val() === 'waiting'",
           ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 65535 && newData.val() % 1 === 0"
         },
+        "mode": {
+          ".write": "auth != null && data.parent().child('hostUid').val() === auth.uid && data.parent().child('status').val() === 'waiting'",
+          ".validate": "newData.val() === 'score' || newData.val() === 'coop'"
+        },
+        "hp": {
+          ".write": "auth != null && data.parent().child('hostUid').val() === auth.uid",
+          ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 20000"
+        },
         "version": { ".validate": "newData.isString() && newData.val().length <= 40" },
         "round": {
           ".write": "auth != null && data.parent().child('hostUid').val() === auth.uid",

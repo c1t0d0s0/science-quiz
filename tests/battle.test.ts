@@ -40,6 +40,36 @@ describe('柴犬アバター', () => {
   });
 });
 
+describe('協力モード', () => {
+  const right = { choice: 1, round: 1 };
+  /** 1 問だけの回で、n 人が正解 (1 人 200 点) */
+  const solo = (hp: number | undefined) => room({ mode: 'coop', count: 1, hp, answers: { 0: { 0: right } } });
+
+  it('体力は、問題の数と人数で決まる。人がへったらへらし、ふえてもふやさない', () => {
+    expect(Battle.bossHp(5, 2)).toBe(720);
+    expect(Battle.bossHp(10, 1)).toBe(660);
+    // 今いるのは 2 人
+    expect(Battle.nextHp(room({ status: 'waiting', hp: 100 }))).toBe(720);
+    expect(Battle.nextHp(room({ hp: 1080 }))).toBe(720);
+    expect(Battle.nextHp(room({ hp: 360 }))).toBe(360);
+  });
+
+  it('点の合計がダメージになり、6・8・10 割で星がふえる', () => {
+    const stars = (hp: number) => Battle.bossState(solo(hp), questions([1])).stars;
+    expect(Battle.bossState(solo(400), questions([1]))).toEqual({ hp: 400, damage: 200, left: 0.5, stars: 0 });
+    expect([201, 200, 151, 150, 121, 120].map(stars)).toEqual([0, 1, 1, 2, 2, 3]);
+    expect(Battle.bossState(solo(120), questions([1])).left).toBe(0);
+    // 発表していない問題は数えない
+    expect(Battle.bossState(solo(400), []).damage).toBe(0);
+  });
+
+  it('とちゅうで出た人のダメージも数え、hp がない部屋でもこわれない', () => {
+    const s = Battle.bossState(room({ mode: 'coop', count: 1, answers: { 0: { 0: right, 2: right } } }), questions([1]));
+    expect(s.damage).toBe(400);
+    expect(s.hp).toBe(Battle.bossHp(1, 3));
+  });
+});
+
 describe('出す分野', () => {
   it('分野のならびと cats の値は、行き来できる', () => {
     expect(Battle.categoriesOf(Battle.ALL_CATS)).toEqual([...CATEGORIES]);

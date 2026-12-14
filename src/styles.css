@@ -2796,3 +2796,95 @@ rt {
     animation: none;
   }
 }
+
+/* 理科たいせんの協力モード (ボス) */
+.boss {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  margin-bottom: 0.75rem;
+  padding: 0.5rem 0.9rem;
+  background: var(--paper);
+  box-shadow: 0 0 0 1px var(--rule);
+}
+
+.boss-figure {
+  flex: none;
+  width: 5rem;
+}
+
+.boss-figure svg {
+  display: block;
+  width: 100%;
+  overflow: visible;
+}
+
+.boss-figure.is-hit {
+  animation: boss-hit 0.5s;
+}
+
+.boss-figure.is-down {
+  transform: rotate(8deg);
+  opacity: 0.75;
+}
+
+.boss-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.boss-name {
+  font-weight: 700;
+}
+
+.boss-damage {
+  margin-left: 0.6em;
+  color: var(--red);
+}
+
+.boss-track {
+  display: block;
+  height: 0.9rem;
+  border: 1px solid var(--rule);
+  border-radius: 999px;
+  background: var(--bg);
+  overflow: hidden;
+}
+
+.boss-hp {
+  display: block;
+  height: 100%;
+  background: var(--red);
+}
+
+.boss-note {
+  color: var(--muted);
+  font-size: 0.8125rem;
+  font-weight: 700;
+}
+
+.battle-standings.is-coop .battle-standing {
+  grid-template-columns: 2.75rem minmax(0, 1fr) auto;
+}
+
+.battle-standings.is-coop .battle-standing-faults {
+  grid-column: 2 / -1;
+}
+
+@keyframes boss-hit {
+  20%,
+  60% {
+    transform: translateX(-0.4rem);
+  }
+
+  40%,
+  80% {
+    transform: translateX(0.4rem);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .boss-figure.is-hit {
+    animation: none;
+  }
+}
