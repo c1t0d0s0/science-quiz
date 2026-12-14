@@ -10,6 +10,7 @@ import { CATEGORY_LABEL, FIELDS, type Question } from '../core/quiz';
 import { getCards } from '../core/storage';
 import { learnHref } from '../learn/href';
 import { bossFigure, bossName } from './battle-boss';
+import { play, soundButton, wakeSound } from './battle-sound';
 import { figure, h, hanamaru, homeButton, mark, paragraphs, withRuby } from './dom';
 import { shibaAvatar, type Mood } from './shiba';
 import { LEVEL_LABEL } from './text';
@@ -287,7 +288,7 @@ const gradeOptions = () => Battle.GRADES.map((grade) => ({ value: grade, text: g
 const countOptions = () => Battle.COUNTS.map((count) => ({ value: count, text: `${count}問` }));
 
 function bar(meta = ''): HTMLElement {
-  return h('div', { class: 'bar' }, homeButton(), h('h1', {}, '理科たいせん'), h('span', { class: 'bar-meta' }, meta));
+  return h('div', { class: 'bar' }, homeButton(), h('h1', {}, '理科たいせん'), h('span', { class: 'bar-meta' }, meta ? h('span', {}, meta) : null, soundButton()));
 }
 
 async function connect(): Promise<BattleNet> {
@@ -638,7 +639,7 @@ function startGame(r: Room): void {
     h(
       'main',
       { class: 'quiz battle' },
-      h('div', { class: 'bar' }, quit, h('h1', {}, '理科たいせん'), h('span', { class: 'bar-meta' }, roomLabel(r))),
+      h('div', { class: 'bar' }, quit, h('h1', {}, '理科たいせん'), h('span', { class: 'bar-meta' }, h('span', {}, roomLabel(r)), soundButton())),
       g.scores,
       g.boss,
       g.card,
@@ -700,6 +701,7 @@ function renderBoss(r: Room, revealed: Question[]): void {
   if (g.boss.dataset.key === key) return;
   g.boss.dataset.key = key;
   bossDamage = s.damage;
+  if (gained > 0) play('hit');
   const name = bossName(r.seed);
   g.boss.replaceChildren(
     bossFigure(r.seed, s.left, gained > 0),
@@ -733,13 +735,17 @@ function step(): void {
     const left = String(Math.ceil((startAt - now) / 1000));
     if (!counting) {
       counting = true;
+      play('count');
       g.card.replaceChildren(
         h('p', { class: 'battle-count', 'aria-live': 'polite' }, left),
         h('p', { class: 'battle-count-note' }, Battle.isCoop(room) ? `${bossName(room.seed)}が あらわれた！ みんなの 正解で たおそう` : 'まもなく スタート！ みんなが 答えたら、正解が 出るよ'),
       );
     }
     const el = g.card.querySelector('.battle-count');
-    if (el && el.textContent !== left) el.textContent = left;
+    if (el && el.textContent !== left) {
+      el.textContent = left;
+      play('count');
+    }
     return;
   }
   const q = room.q ?? 0;
@@ -751,6 +757,7 @@ function step(): void {
   const item = game.questions[q];
   if (!item) return;
   if (shownQ !== q) {
+    if (q === 0) play('start');
     showQuestion(room, q);
     renderScores(room);
   }
@@ -763,7 +770,11 @@ function step(): void {
     const left = Math.max(0, Math.ceil((qAt + limit - now) / 1000));
     if (g.timer) {
       const text = String(left);
-      if (g.timer.textContent !== text) g.timer.textContent = text;
+      if (g.timer.textContent !== text) {
+        g.timer.textContent = text;
+        // 答えた人には、せかす音を鳴らさない
+        if (left > 0 && left <= 5 && !locked) play('low');
+      }
       g.timer.classList.toggle('is-low', left <= 5);
     }
     if (Battle.settled(room, q) || now >= qAt + limit) reveal(room, q);
@@ -837,6 +848,7 @@ function feedback(title: string, cls: string): void {
 function pick(index: number): void {
   if (locked || !room || !net || !code || !game || shownQ !== room.q || settledQ === shownQ) return;
   const q = shownQ;
+  play('pick');
   showPicked(q, index);
   net.answer(code, room.round, q, index).catch((e) => {
     console.error(e);
@@ -866,6 +878,7 @@ function reveal(r: Room, q: number): void {
     g.buttons[chosen]?.append(mark(false, 'mark mark-choice'));
   }
   const ok = chosen === item.answer;
+  play(ok ? 'right' : 'wrong');
   const title = ok ? '正解！' : chosen === undefined ? '時間切れ…' : 'ざんねん…';
   const winners = Battle.playersList(r).filter((p) => Battle.answerOf(r, q, p.seat)?.choice === item.answer);
   const seat = mySeat();
@@ -976,6 +989,7 @@ function renderResult(r: Room): void {
       ? `${bossName(r.seed)}を たおした！`
       : 'あと すこし！ もう一度 ちょうせんしよう'
     : !me ? 'たいせん おわり！' : me.rank === 1 ? 'ゆうしょう！ おめでとう！' : me.correct > 0 ? `${me.rank}位！ よく がんばったね` : 'おつかれさま！ 次は 正解できるかな';
+  play(boss ? (boss.stars ? 'win' : 'end') : me?.rank === 1 ? 'win' : 'end');
   standingsEl = standingsList(r, questions);
   const host = isHost();
   say(host ? '' : 'ホストが「もう一度」を おすと、待合室に もどるよ');
@@ -1046,8 +1060,10 @@ export function renderBattle(el: HTMLElement, prefill: string | null): () => voi
   say('');
   showEntry(prefill ?? '');
   document.addEventListener('keydown', onKey);
+  document.addEventListener('pointerdown', wakeSound);
   return () => {
     document.removeEventListener('keydown', onKey);
+    document.removeEventListener('pointerdown', wakeSound);
     root = null;
     messageEl = null;
     void leave();

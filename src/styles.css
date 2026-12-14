@@ -2888,3 +2888,26 @@ rt {
     animation: none;
   }
 }
+
+.battle .bar-meta {
+  display: grid;
+  justify-items: end;
+  gap: 0.2rem;
+}
+
+.battle-sound {
+  min-height: 2.25rem;
+  padding: 0 0.8rem;
+  border: 1px solid var(--rule);
+  border-radius: 999px;
+  background: var(--paper);
+  color: var(--ink);
+  font-size: 0.8125rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.battle-sound[aria-pressed='true'] {
+  background: var(--mark);
+}
