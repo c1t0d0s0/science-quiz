@@ -640,8 +640,8 @@ function startGame(r: Room): void {
       'main',
       { class: 'quiz battle' },
       h('div', { class: 'bar' }, quit, h('h1', {}, '理科たいせん'), h('span', { class: 'bar-meta' }, h('span', {}, roomLabel(r)), soundButton())),
-      g.scores,
-      g.boss,
+      // 解説までスクロールしても、点・表情・ボスが見えるように、上にとめておく
+      h('div', { class: 'battle-top' }, g.scores, g.boss),
       g.card,
     ),
   );
@@ -668,7 +668,8 @@ function renderScores(r: Room): void {
   const rows = Battle.standings(r, revealed).map((row) => ({
     ...row,
     answered: settledQ !== q && Battle.answerOf(r, q, row.seat) !== null,
-    mood: (moodQ < 0 ? undefined : row.right.includes(moodQ) ? 'happy' : 'sad') as Mood | undefined,
+    // 部屋を出た人の表情は変えない
+    mood: (moodQ < 0 || !row.online ? undefined : row.right.includes(moodQ) ? 'happy' : 'sad') as Mood | undefined,
   }));
   // 同じ中身ならかき直さない (アバターの動きがくり返されないように)
   const key = JSON.stringify(rows.map((row) => [row.seat, row.name, row.avatar, row.online, row.points, row.answered, row.mood]));
@@ -687,30 +688,34 @@ function renderScores(r: Room): void {
       ),
     );
   }
-  renderBoss(r, revealed);
+  renderBoss(r, revealed, moodQ >= 0);
 }
 
 const starText = (stars: number) => '★'.repeat(stars) + '☆'.repeat(3 - stars);
 
-/** 協力モードのボス。正解を発表した問題の分だけ、体力をへらす */
-function renderBoss(r: Room, revealed: Question[]): void {
+/** 協力モードのボス。正解を発表した問題の分だけ、体力をへらす。showing は、正解を見せている間 (その問題のダメージを出す) */
+function renderBoss(r: Room, revealed: Question[], showing: boolean): void {
   if (!g.boss) return;
   const s = Battle.bossState(r, revealed);
-  const gained = s.damage - bossDamage;
-  const key = `${s.hp}:${s.damage}`;
+  // とちゅうで体力だけが変わる (人がへった) ことがあるので、ダメージは問題から計算する
+  const gained = showing ? s.damage - Battle.bossState(r, revealed.slice(0, -1)).damage : 0;
+  const hit = s.damage > bossDamage && gained > 0;
+  const key = `${s.hp}:${s.damage}:${showing}`;
   if (g.boss.dataset.key === key) return;
   g.boss.dataset.key = key;
   bossDamage = s.damage;
-  if (gained > 0) play('hit');
+  if (hit) play('hit');
   const name = bossName(r.seed);
   g.boss.replaceChildren(
-    bossFigure(r.seed, s.left, gained > 0),
+    bossFigure(r.seed, s.left, hit),
     h(
       'div',
       { class: 'boss-info' },
       h('p', { class: 'boss-name' }, name, gained > 0 ? h('b', { class: 'boss-damage' }, `${gained}ダメージ！`) : null),
       h('span', { class: 'boss-track', 'aria-hidden': 'true' }, h('span', { class: 'boss-hp', style: `width:${Math.ceil(s.left * 100)}%` })),
-      h('p', { class: 'boss-note', 'aria-live': 'polite' }, s.stars ? `たおした！ ${starText(s.stars)}　のこりは とどめの ボーナス` : `体力 ${s.hp - s.damage} / ${s.hp}`),
+      h('p', { class: 'boss-note', 'aria-live': 'polite' }, s.stars
+          ? `たおした！ ${starText(s.stars)}${revealed.length < r.count ? '　のこりは とどめの ボーナス' : ''}`
+          : `体力 ${s.hp - s.damage} / ${s.hp}`),
     ),
   );
 }

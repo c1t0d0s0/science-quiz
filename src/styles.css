@@ -2911,3 +2911,77 @@ rt {
 .battle-sound[aria-pressed='true'] {
   background: var(--mark);
 }
+
+/* たいせん中の点数とボス (スクロールしても上に残す) */
+@media (min-height: 34rem) {
+  .battle-top {
+    position: sticky;
+    z-index: 2;
+    top: 0;
+    padding-top: 0.35rem;
+    background: var(--bg);
+  }
+
+  .battle-card .feedback {
+    scroll-margin-top: 13rem;
+  }
+}
+
+.battle-score.is-answered {
+  background: var(--ok-soft);
+}
+
+/* せまい画面: 8 人でも 1 段にならべる */
+@media (max-width: 40rem) {
+  .battle-scores {
+    display: grid;
+    grid-template-columns: repeat(8, minmax(0, 1fr));
+    gap: 0.2rem;
+    margin-bottom: 0.4rem;
+  }
+
+  .battle-score {
+    position: relative;
+    flex-direction: column;
+    gap: 0.1rem;
+    padding: 0.2rem 0.1rem;
+    border-radius: 0.5rem;
+  }
+
+  .battle-score-name {
+    max-width: 100%;
+    font-size: 0.625rem;
+    line-height: 1.3;
+  }
+
+  .battle-score-num {
+    min-width: 0;
+    height: auto;
+    padding: 0;
+    background: none;
+    color: inherit;
+    font-size: 0.8125rem;
+  }
+
+  .battle-score-done {
+    position: absolute;
+    top: -0.2rem;
+    right: 0.15rem;
+  }
+
+  .boss {
+    gap: 0.6rem;
+    margin-bottom: 0.4rem;
+    padding: 0.3rem 0.6rem;
+  }
+
+  .boss-figure {
+    width: 3.25rem;
+  }
+
+  .boss-name,
+  .boss-note {
+    font-size: 0.75rem;
+    line-height: 1.5;
+  }
+}
