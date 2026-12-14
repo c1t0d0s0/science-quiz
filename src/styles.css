@@ -2985,3 +2985,119 @@ rt {
     line-height: 1.5;
   }
 }
+
+/* ホームの、理科たいせんへの入口。ほかのメニュー (紙の枠) とちがう看板にする。明るい画面でも暗い画面でも同じ色 */
+.battle-banner {
+  --navy: #1c2a4a;
+  --yellow: #ffe36e;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.75rem 1.25rem;
+  margin-top: 1.25rem;
+  padding: 1.1rem 1.25rem;
+  border: 4px solid var(--yellow);
+  border-radius: 1rem;
+  outline: 2px solid var(--navy);
+  background: linear-gradient(115deg, #a82c20 0 24%, var(--navy) 24.3%);
+  color: #fff;
+  text-decoration: none;
+  transition: transform 0.15s;
+}
+
+.battle-banner:hover {
+  transform: translateY(-3px);
+}
+
+.battle-banner:focus-visible {
+  outline: 4px solid var(--ink);
+  outline-offset: 3px;
+}
+
+.battle-versus {
+  display: flex;
+  align-items: center;
+}
+
+.battle-fighter .avatar {
+  width: 4.5rem;
+}
+
+.battle-fighter.is-left {
+  transform: rotate(-6deg);
+}
+
+.battle-fighter.is-right {
+  transform: rotate(6deg);
+}
+
+.battle-vs {
+  z-index: 1;
+  margin: 0 -0.35rem;
+  padding: 0.1rem 0.45rem;
+  border: 2px solid var(--navy);
+  border-radius: 0.4rem;
+  background: var(--yellow);
+  color: var(--navy);
+  font-size: 1.125rem;
+  line-height: 1.3;
+  transform: rotate(-8deg);
+}
+
+.battle-banner-text {
+  display: grid;
+  justify-items: start;
+  gap: 0.15rem;
+}
+
+.battle-banner-tag {
+  padding: 0 0.6rem;
+  border-radius: 999px;
+  background: var(--yellow);
+  color: var(--navy);
+  font-size: 0.8125rem;
+  font-weight: 700;
+}
+
+.battle-banner-title {
+  font-size: 1.625rem;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.battle-banner-note {
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+
+.battle-banner-go {
+  padding: 0.55rem 1.1rem;
+  border-radius: 999px;
+  background: var(--yellow);
+  color: var(--navy);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+@media (max-width: 44rem) {
+  .battle-banner {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+    background: linear-gradient(172deg, #a82c20 0 7.25rem, var(--navy) 7.35rem);
+    text-align: center;
+  }
+
+  .battle-banner-text {
+    justify-items: center;
+  }
+
+  .battle-banner-go {
+    width: 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .battle-banner {
+    transition: none;
+  }
+}

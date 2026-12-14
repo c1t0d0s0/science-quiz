@@ -3,9 +3,10 @@ import { jstDate } from '../core/date';
 import { CATEGORY_LABEL, FIELDS, LEVELS, type Level } from '../core/quiz';
 import { balance, currentStreak, isDone, loadAnswers, pruneOld, score } from '../core/storage';
 import { battleAvailable } from '../cloud/config';
+import { CARDS } from '../data/cards';
 import { accountBox } from './account';
 import { h, hanamaru } from './dom';
-import { shiba } from './shiba';
+import { shiba, shibaAvatar } from './shiba';
 import { dateLabel, HOWTO, LEVEL_LABEL, LEVEL_NOTE, REWARD } from './text';
 
 /** 右の列を出す画面のはば (styles.css の .home と同じ値) */
@@ -18,6 +19,24 @@ function crest(): HTMLElement {
     'div',
     { class: 'crest', 'aria-hidden': 'true' },
     ...cells.map((ch, i) => (ch ? h('span', { class: i === 4 ? 'crest-cell crest-cross' : 'crest-cell' }, ch) : h('span'))),
+  );
+}
+
+/** 理科たいせんへの入口。ひとりで学ぶメニューとちがって、みんなで遊ぶものだとわかるよう、2 ひきの柴犬が向き合う看板にする */
+function battleBanner(): HTMLElement {
+  const fighter = (id: string, cls: string) => h('span', { class: `battle-fighter ${cls}` }, shibaAvatar(CARDS.find((c) => c.id === id)!.look));
+  return h(
+    'a',
+    { class: 'battle-banner', href: '#/battle' },
+    h('span', { class: 'battle-versus', 'aria-hidden': 'true' }, fighter('s12', 'is-left'), h('b', { class: 'battle-vs' }, 'VS'), fighter('s14', 'is-right')),
+    h(
+      'span',
+      { class: 'battle-banner-text' },
+      h('span', { class: 'battle-banner-tag' }, '2〜8人で あそぶ'),
+      h('span', { class: 'battle-banner-title' }, '理科たいせん'),
+      h('span', { class: 'battle-banner-note' }, 'ともだちと 点をきそう「きょうそう」と、みんなで ボスをたおす「きょうりょく」'),
+    ),
+    h('span', { class: 'battle-banner-go' }, 'たいせんする'),
   );
 }
 
@@ -100,12 +119,7 @@ export function renderHome(root: HTMLElement): void {
         ),
         // Realtime Database の設定があるビルドだけ
         battleAvailable
-          ? h(
-              'a',
-              { class: 'learn-link battle-link', href: '#/battle' },
-              h('span', { class: 'learn-title' }, '理科たいせん'),
-              h('span', { class: 'learn-note' }, 'ともだちと 2〜8人で、学年のレベルに合わせた問題を早おし。早く正解した人が、その問題をとれるよ'),
-            )
+          ? battleBanner()
           : null,
       ),
       h(
